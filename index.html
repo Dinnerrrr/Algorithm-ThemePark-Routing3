@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大學宿舍配對系統 (雙演算法對決)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 20px; color: #333; margin: 0; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; margin-top: 0; margin-bottom: 5px; }
+        .description { text-align: center; color: #7f8c8d; margin-bottom: 25px; font-size: 14px; }
+        
+        .layout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 900px) { .layout-grid { grid-template-columns: 1fr; } }
+
+        /* 左側：設定區 */
+        .setup-panel { display: flex; flex-direction: column; gap: 15px; }
+        .card { background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #e0e0e0; position: relative; }
+        .card h3 { margin-top: 0; color: #2980b9; font-size: 16px; border-bottom: 2px solid #bdc3c7; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        
+        .data-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; background: #fff; padding: 8px; border-radius: 6px; border: 1px solid #ddd; transition: 0.2s; }
+        .data-row:hover { border-color: #bdc3c7; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .data-row input { padding: 5px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+        .data-row .name-input { width: 60px; font-weight: bold; }
+        .data-row .score-input { width: 50px; text-align: center; }
+        .data-row .pref-input { flex-grow: 1; }
+        
+        .btn-add { padding: 4px 8px; background-color: #34495e; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold; }
+        .btn-add:hover { background-color: #2c3e50; }
+        .btn-del { margin-left: auto; cursor: pointer; color: #e74c3c; border: none; background: none; font-weight: bold; font-size: 14px; padding: 0 5px; }
+        .btn-del:hover { color: #c0392b; transform: scale(1.2); }
+
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        .btn-run { flex: 1; padding: 15px; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .btn-run:hover { transform: translateY(-2px); }
+        .btn-gs { background-color: #27ae60; }
+        .btn-gs:hover { background-color: #219653; }
+        .btn-boston { background-color: #e67e22; }
+        .btn-boston:hover { background-color: #d35400; }
+
+        /* 右側：結果與 Log 區 */
+        .result-panel { display: flex; flex-direction: column; gap: 15px; }
+        .log-box { background: #2c3e50; color: #ecf0f1; padding: 15px; border-radius: 8px; height: 300px; overflow-y: auto; font-family: monospace; font-size: 13px; line-height: 1.6; }
+        .log-box span.highlight { color: #f1c40f; font-weight: bold; }
+        .log-box span.reject { color: #e74c3c; font-weight: bold; }
+        .log-box span.accept { color: #2ecc71; font-weight: bold; }
+        .log-box span.warn { color: #e67e22; font-weight: bold; }
+
+        .final-match-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; }
+        .dorm-result { background: #fff; border: 2px solid #3498db; border-radius: 8px; overflow: hidden; }
+        .dorm-header { background: #3498db; color: white; padding: 8px; text-align: center; font-weight: bold; font-size: 14px; }
+        .dorm-body { padding: 10px; text-align: center; font-size: 14px; min-height: 50px; }
+        .student-badge { display: inline-block; background: #f1c40f; color: #333; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; margin: 3px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎓 大學宿舍動態配對系統 (多演算法比較)</h1>
+        <p class="description">支援動態增減宿舍資源與學生名單，體驗 Gale-Shapley 與 Boston 機制之效能差異</p>
+        
+        <div class="layout-grid">
+            <div class="setup-panel">
+                <div class="card">
+                    <h3>
+                        🏢 宿舍資源設定 (容量限制)
+                        <button class="btn-add" onclick="addDorm()">➕ 新增宿舍</button>
+                    </h3>
+                    <div id="dorms-container">
+                        <div class="data-row dorm-data">
+                            <span>名稱:</span> <input type="text" class="name-input d-name" value="A">
+                            <span>床位數:</span> <input type="number" class="score-input d-cap" value="1" min="1">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row dorm-data">
+                            <span>名稱:</span> <input type="text" class="name-input d-name" value="B">
+                            <span>床位數:</span> <input type="number" class="score-input d-cap" value="2" min="1">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row dorm-data">
+                            <span>名稱:</span> <input type="text" class="name-input d-name" value="C">
+                            <span>床位數:</span> <input type="number" class="score-input d-cap" value="2" min="1">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>
+                        🧑‍🎓 學生需求設定 (積分與志願)
+                        <button class="btn-add" onclick="addStudent()">➕ 新增學生</button>
+                    </h3>
+                    <div id="students-container">
+                        <div class="data-row student-data">
+                            <input type="text" class="name-input s-name" value="靜香">
+                            積分: <input type="number" class="score-input s-score" value="98">
+                            志願: <input type="text" class="pref-input s-pref" value="B, A, C">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row student-data">
+                            <input type="text" class="name-input s-name" value="阿哲">
+                            積分: <input type="number" class="score-input s-score" value="95">
+                            志願: <input type="text" class="pref-input s-pref" value="A, B, C">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row student-data">
+                            <input type="text" class="name-input s-name" value="小明">
+                            積分: <input type="number" class="score-input s-score" value="90">
+                            志願: <input type="text" class="pref-input s-pref" value="B, A, C">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row student-data">
+                            <input type="text" class="name-input s-name" value="胖虎">
+                            積分: <input type="number" class="score-input s-score" value="60">
+                            志願: <input type="text" class="pref-input s-pref" value="B, C, A">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                        <div class="data-row student-data">
+                            <input type="text" class="name-input s-name" value="大雄">
+                            積分: <input type="number" class="score-input s-score" value="55">
+                            志願: <input type="text" class="pref-input s-pref" value="A, C, B">
+                            <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button class="btn-run btn-gs" onclick="runAlgorithm('GS')">🟢 Gale-Shapley<br><span style="font-size:12px; font-weight:normal;">(延遲接受 / 穩定公平)</span></button>
+                    <button class="btn-run btn-boston" onclick="runAlgorithm('BOSTON')">🟠 Boston 機制<br><span style="font-size:12px; font-weight:normal;">(立即接受 / 先搶先贏)</span></button>
+                </div>
+            </div>
+
+            <div class="result-panel">
+                <div class="card" style="flex-grow: 1;">
+                    <h3>📜 演算法執行過程 (Matching Log)</h3>
+                    <div id="logBox" class="log-box">
+                        <span style="color: #95a5a6;">請選擇下方演算法執行配對...</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 id="resultTitle">🏆 最終配對結果</h3>
+                    <div id="finalMatchBox" class="final-match-box">
+                        <div style="color: #95a5a6; text-align: center; width: 100%;">尚未產生結果</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // UI 動態新增功能
+        // ==========================================
+        function addDorm() {
+            const container = document.getElementById('dorms-container');
+            const div = document.createElement('div');
+            div.className = 'data-row dorm-data';
+            div.innerHTML = `
+                <span>名稱:</span> <input type="text" class="name-input d-name" value="新棟">
+                <span>床位數:</span> <input type="number" class="score-input d-cap" value="1" min="1">
+                <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+            `;
+            container.appendChild(div);
+        }
+
+        function addStudent() {
+            const container = document.getElementById('students-container');
+            const div = document.createElement('div');
+            div.className = 'data-row student-data';
+            div.innerHTML = `
+                <input type="text" class="name-input s-name" value="新同學">
+                積分: <input type="number" class="score-input s-score" value="80">
+                志願: <input type="text" class="pref-input s-pref" value="A, B">
+                <button class="btn-del" onclick="this.parentElement.remove()">✖</button>
+            `;
+            container.appendChild(div);
+        }
+
+        // ==========================================
+        // 資料讀取與演算法核心
+        // ==========================================
+        function getInitialData() {
+            const dorms = {};
+            document.querySelectorAll('.dorm-data').forEach(row => {
+                const name = row.querySelector('.d-name').value.trim().toUpperCase();
+                const cap = parseInt(row.querySelector('.d-cap').value);
+                if (name && cap > 0) {
+                    dorms[name] = { cap: cap, occupants: [] };
+                }
+            });
+
+            const students = [];
+            document.querySelectorAll('.student-data').forEach((row, index) => {
+                const name = row.querySelector('.s-name').value.trim();
+                const score = parseInt(row.querySelector('.s-score').value);
+                const prefs = row.querySelector('.s-pref').value.split(',').map(s => s.trim().toUpperCase());
+                if (name && !isNaN(score) && prefs.length > 0) {
+                    students.push({ id: 'S' + index, name, score, prefs, nextPrefIdx: 0, matchedDorm: null });
+                }
+            });
+            return { dorms, students };
+        }
+
+        let logs = [];
+        function addLog(msg, type = '') {
+            let colorClass = type === 'accept' ? 'accept' : (type === 'reject' ? 'reject' : (type === 'warn' ? 'warn' : 'highlight'));
+            if(!type) colorClass = '';
+            logs.push(`<div style="margin-bottom: 5px;"><span class="${colorClass}">▶</span> ${msg}</div>`);
+        }
+
+        function runAlgorithm(type) {
+            logs = [];
+            const { dorms, students } = getInitialData();
+            
+            if (Object.keys(dorms).length === 0 || students.length === 0) {
+                alert('請至少設定一棟宿舍與一位學生！');
+                return;
+            }
+
+            if (type === 'GS') runGaleShapley(dorms, students);
+            else runBoston(dorms, students);
+            
+            document.getElementById('logBox').innerHTML = logs.join('');
+            const logBox = document.getElementById('logBox');
+            logBox.scrollTop = logBox.scrollHeight;
+            document.getElementById('resultTitle').innerHTML = `🏆 最終配對結果 (${type === 'GS' ? '🟢 Gale-Shapley' : '🟠 Boston 機制'})`;
+            renderResults(dorms, students);
+        }
+
+        function runGaleShapley(dorms, students) {
+            addLog("=== 🟢 Gale-Shapley 演算法啟動 (允許踢人) ===", "highlight");
+            let freeStudents = [...students];
+            
+            while (freeStudents.length > 0) {
+                let s = freeStudents.shift();
+                if (s.nextPrefIdx >= s.prefs.length) {
+                    addLog(`${s.name} (積分 ${s.score}) 志願皆落榜。`, "reject"); continue;
+                }
+
+                let targetDormId = s.prefs[s.nextPrefIdx++];
+                let dorm = dorms[targetDormId];
+                if (!dorm) { 
+                    addLog(`${s.name} 申請了不存在的宿舍 ${targetDormId}，跳過。`, "warn");
+                    freeStudents.push(s); continue; 
+                }
+
+                addLog(`【回合】${s.name} (積分 ${s.score}) 申請 宿舍 ${targetDormId}`);
+                dorm.occupants.push(s);
+                dorm.occupants.sort((a, b) => b.score - a.score); 
+
+                if (dorm.occupants.length > dorm.cap) {
+                    let rejected = dorm.occupants.pop(); 
+                    if (rejected.id === s.id) {
+                        addLog(` ↳ 宿舍 ${targetDormId} 已滿。<span class="reject">${s.name} 積分不夠被拒絕</span>。`);
+                        freeStudents.push(s);
+                    } else {
+                        addLog(` ↳ 宿舍 ${targetDormId} 已滿。<span class="accept">${s.name} 擠掉 ${rejected.name}</span>！`);
+                        addLog(` ↳ ${rejected.name} 被退回，準備申請下一志願。`, "warn");
+                        freeStudents.push(rejected);
+                    }
+                } else {
+                    addLog(` ↳ 床位未滿，宿舍 ${targetDormId} <span class="accept">暫時接受</span> ${s.name}。`);
+                }
+            }
+            addLog("=== 演算法結束，無人可再提出申請 ===", "highlight");
+        }
+
+        function runBoston(dorms, students) {
+            addLog("=== 🟠 Boston 機制啟動 (先搶先贏，不可踢人) ===", "warn");
+            let unmatchedStudents = [...students];
+            let round = 1;
+
+            while (unmatchedStudents.length > 0) {
+                let hasValidApplications = false;
+                addLog(`\n--- 第 ${round} 志願 分發階段 ---`, "highlight");
+                
+                let applications = {}; 
+                for (let dId in dorms) applications[dId] = [];
+
+                for (let i = unmatchedStudents.length - 1; i >= 0; i--) {
+                    let s = unmatchedStudents[i];
+                    if (s.nextPrefIdx < s.prefs.length) {
+                        hasValidApplications = true;
+                        let target = s.prefs[s.nextPrefIdx];
+                        if (applications[target]) applications[target].push(s);
+                        s.nextPrefIdx++;
+                    }
+                }
+
+                if (!hasValidApplications) { addLog("所有人都沒有下一志願了，分發結束。"); break; }
+
+                for (let dId in applications) {
+                    let applicants = applications[dId];
+                    if (applicants.length === 0) continue;
+                    
+                    let dorm = dorms[dId];
+                    let remainingSpace = dorm.cap - dorm.occupants.length;
+                    
+                    addLog(`宿舍 ${dId} 收到 ${applicants.map(a=>a.name).join(', ')} 的申請 (剩餘 ${remainingSpace} 床位)`);
+                    
+                    if (remainingSpace <= 0) {
+                        applicants.forEach(a => addLog(` ↳ 宿舍 ${dId} 已爆滿，<span class="reject">${a.name} 直接被拒絕</span>。`));
+                        continue;
+                    }
+
+                    applicants.sort((a, b) => b.score - a.score);
+                    
+                    for (let s of applicants) {
+                        if (remainingSpace > 0) {
+                            dorm.occupants.push(s);
+                            remainingSpace--;
+                            unmatchedStudents = unmatchedStudents.filter(un => un.id !== s.id);
+                            addLog(` ↳ <span class="accept">${s.name} 被正式錄取</span> (不可被擠掉)！`);
+                        } else {
+                            addLog(` ↳ 額滿！<span class="reject">${s.name} 被拒絕</span>。`);
+                        }
+                    }
+                }
+                round++;
+            }
+            addLog("=== 演算法結束 ===", "highlight");
+        }
+
+        function renderResults(dorms, students) {
+            const resultBox = document.getElementById('finalMatchBox');
+            resultBox.innerHTML = '';
+            
+            for (let [dId, dData] of Object.entries(dorms)) {
+                let occupantsHtml = dData.occupants.length === 0 
+                    ? '<span style="color:#bdc3c7;">(空)</span>' 
+                    : dData.occupants.map(s => `<span class="student-badge">${s.name} (${s.score})</span>`).join('');
+                
+                resultBox.innerHTML += `
+                    <div class="dorm-result">
+                        <div class="dorm-header">宿舍 ${dId} (滿載率: ${dData.occupants.length}/${dData.cap})</div>
+                        <div class="dorm-body">${occupantsHtml}</div>
+                    </div>
+                `;
+            }
+            
+            let unmatched = students.filter(s => !Object.values(dorms).some(d => d.occupants.includes(s)));
+            if (unmatched.length > 0) {
+                let unHtml = unmatched.map(s => `<span class="student-badge" style="background:#e74c3c; color:white;">${s.name} (${s.score})</span>`).join('');
+                resultBox.innerHTML += `
+                    <div class="dorm-result" style="border-color: #e74c3c;">
+                        <div class="dorm-header" style="background: #e74c3c;">落榜名單</div>
+                        <div class="dorm-body">${unHtml}</div>
+                    </div>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
